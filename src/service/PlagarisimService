@@ -1,0 +1,103 @@
+// Source code is decompiled from a .class file using FernFlower decompiler (from Intellij IDEA).
+package service;
+
+import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
+import metric.CosineMetric;
+import metric.SimilarityMetric;
+import model.Document;
+import model.TextDocument;
+
+public class PlagiarismService {
+   private List<Document> docs = new ArrayList();
+   private SimilarityMetric metric = new CosineMetric();
+
+   public PlagiarismService() {
+   }
+
+   public void addDirectory(String var1) throws IOException {
+      Path var2 = Paths.get(var1);
+      this.docs = (List)Files.walk(var2).filter((var0) -> {
+         return var0.toString().endsWith(".txt");
+      }).map((var0) -> {
+         try {
+            return new TextDocument(var0);
+         } catch (Exception var2) {
+            PrintStream var10000 = System.out;
+            String var10001 = String.valueOf(var0);
+            var10000.println("Skipping file: " + var10001 + " (" + var2.getMessage() + ")");
+            return null;
+         }
+      }).filter((var0) -> {
+         return var0 != null;
+      }).collect(Collectors.toList());
+      System.out.println("Loaded " + this.docs.size() + " documents.");
+   }
+
+   public void computeSimilarity() {
+      int var1 = this.docs.size();
+      if (var1 == 0) {
+         System.out.println("No documents loaded. Use Add Directory first.");
+      } else {
+         for(int var2 = 0; var2 < var1; ++var2) {
+            for(int var3 = var2 + 1; var3 < var1; ++var3) {
+               double var4 = this.metric.compute((Document)this.docs.get(var2), (Document)this.docs.get(var3));
+               System.out.println("Similarity between File" + var2 + " and File" + var3 + " = " + String.format("%.2f%%", var4 * 100.0));
+               if (var4 > 0.8) {
+                  this.flagPlagiarism(var2, var3, var4);
+               }
+            }
+         }
+
+      }
+   }
+
+   public void exportReport() throws IOException {
+      int var1 = this.docs.size();
+      if (var1 == 0) {
+         System.out.println("No documents loaded. Use Add Directory first.");
+      } else {
+         StringBuilder var2 = new StringBuilder("File,");
+
+         int var3;
+         for(var3 = 0; var3 < var1; ++var3) {
+            var2.append("File").append(var3).append(",");
+         }
+
+         var2.append("\n");
+
+         for(var3 = 0; var3 < var1; ++var3) {
+            var2.append("File").append(var3).append(",");
+
+            for(int var4 = 0; var4 < var1; ++var4) {
+               double var5 = var3 == var4 ? 1.0 : this.metric.compute((Document)this.docs.get(var3), (Document)this.docs.get(var4));
+               var2.append(String.format("%.3f,", var5));
+            }
+
+            var2.append("\n");
+         }
+
+         Files.writeString(Paths.get("similarity_matrix.csv"), var2.toString());
+         System.out.println("Exported similarity_matrix.csv");
+      }
+   }
+
+   private void flagPlagiarism(int var1, int var2, double var3) {
+      String var5 = "Plagiarism suspected: File" + var1 + " vs File" + var2 + " = " + String.format("%.2f%%", var3 * 100.0) + System.lineSeparator();
+      System.out.print(var5);
+
+      try {
+         Files.writeString(Paths.get("plagiarism_flags.txt"), var5, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+      } catch (IOException var7) {
+         System.out.println("Could not write to plagiarism_flags.txt: " + var7.getMessage());
+      }
+
+   }
+}
